@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Лабораторная работа №5 — Отсечение отрезков и многоугольников</title>
+<style>
+:root{
+  --bg:#0f1720; --panel:#17222e; --ink:#e6edf3; --muted:#93a4b3;
+  --accent:#4ea1ff; --win:#ffcf4d; --src:#ff6b6b; --clip:#42d392;
+  --line:#2a3a4d; --code:#0e161f;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:"Segoe UI",system-ui,Arial,sans-serif;
+  overflow:hidden;
+}
+.deck{position:relative;width:100vw;height:100vh}
+.slide{
+  position:absolute;inset:0;
+  padding:5vh 6vw;
+  display:none;
+  flex-direction:column;
+  animation:fade .35s ease;
+}
+.slide.active{display:flex}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+h1{font-size:2.2rem;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.9rem;font-weight:700;margin-bottom:.2em}
+h3{font-size:1.1rem;color:var(--accent);text-transform:uppercase;
+   letter-spacing:.08em;margin-bottom:.6em;font-weight:600}
+.sub{color:var(--muted);font-size:1rem;margin-bottom:1.2em}
+.accent{color:var(--accent)}
+.win{color:var(--win)}
+.clip{color:var(--clip)}
+.src{color:var(--src)}
+.muted{color:var(--muted)}
+
+.title-slide{justify-content:center;align-items:flex-start}
+.title-slide .kicker{font-size:1.1rem;color:var(--muted);margin-bottom:1em}
+.title-slide h1{font-size:3rem;line-height:1.15;margin-bottom:.4em}
+.title-slide .cn{font-size:1.3rem;color:var(--accent);margin-bottom:2em}
+.title-slide .meta{font-size:.95rem;color:var(--muted);margin-top:auto}
+.bar{height:6px;width:120px;background:var(--accent);border-radius:3px;margin:1.2em 0}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:1.2em;flex:1;min-height:0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:1em;flex:1;min-height:0}
+.card{
+  background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:1.1em 1.3em;overflow:auto;
+}
+.card h4{font-size:1rem;color:var(--accent);margin-bottom:.6em}
+.card ul{list-style:none}
+.card li{position:relative;padding-left:1.1em;margin:.35em 0;font-size:.95rem;line-height:1.45}
+.card li::before{content:"•";position:absolute;left:0;color:var(--accent)}
+
+.code{
+  background:var(--code);border:1px solid var(--line);border-radius:10px;
+  padding:.9em 1.1em;font-family:ui-monospace,Consolas,monospace;
+  font-size:.82rem;line-height:1.55;color:var(--ink);overflow:auto;
+  white-space:pre;
+}
+code{font-family:ui-monospace,Consolas,monospace;background:var(--code);
+     padding:.1em .4em;border-radius:4px;font-size:.85em}
+
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:.55em .8em;text-align:left;border-bottom:1px solid var(--line)}
+th{background:var(--accent);color:#04121f;font-weight:700}
+tr.hl td{background:#1f3a55}
+tr:last-child td{border-bottom:none}
+
+.regions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:360px;margin:.4em 0}
+.regions div{
+  background:#1a2838;border:1px solid var(--line);border-radius:8px;
+  padding:.7em .5em;text-align:center;font-family:Consolas,monospace;
+  font-size:.95rem;font-weight:700;color:var(--accent);
+}
+.regions div.inside{background:var(--panel);color:var(--ink)}
+
+.nav{
+  position:fixed;bottom:14px;right:18px;display:flex;gap:8px;z-index:10;
+}
+.nav button{
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  border-radius:8px;width:38px;height:38px;font-size:1rem;cursor:pointer;
+  transition:.15s;
+}
+.nav button:hover{background:var(--accent);color:#04121f;border-color:var(--accent)}
+.counter{
+  position:fixed;bottom:16px;left:18px;font-size:.8rem;color:var(--muted);z-index:10;
+}
+.hint{
+  position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+  font-size:.72rem;color:var(--muted);opacity:.7;z-index:10;
+}
+.imgph{
+  background:#141e2a;border:1px dashed var(--line);border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  color:var(--muted);font-size:.85rem;min-height:180px;
+}
+img{max-width:100%;border-radius:10px;display:block}
+
+@media print{
+  body{overflow:visible;background:#fff;color:#000}
+  .slide{position:relative;display:flex!important;page-break-after:always;
+         height:100vh;inset:auto;animation:none}
+  .nav,.counter,.hint{display:none}
+  .card,.code{background:#f4f4f4;color:#111;border-color:#ccc}
+  th{background:#ddd;color:#000}
+}
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- 1. Титул -->
+<section class="slide active title-slide">
+  <div class="kicker">Лабораторная работа №5</div>
+  <h1>Алгоритмы отсечения<br>отрезков и многоугольников</h1>
+  <div class="bar"></div>
+  <div class="cn">线段与多边形裁剪算法 · Вариант 2</div>
+  <div class="meta">Автор: Чжан Аоюй &nbsp;·&nbsp; Группа: 14 &nbsp;·&nbsp; 2026</div>
+</section>
+
+<!-- 2. Содержание -->
+<section class="slide">
+  <h3>Содержание</h3>
+  <h2>Оглавление отчёта</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4>Часть 1 — Отрезки</h4>
+      <ul>
+        <li>Sutherland–Cohen (битовые коды)</li>
+        <li>Liang–Barsky ★ (параметрический)</li>
+        <li>Midpoint (двоичное деление)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Часть 2 — Многоугольники</h4>
+      <ul>
+        <li>Cyrus–Beck ★ (отрезок × полигон)</li>
+        <li>Sutherland–Hodgman (полигон × выпуклый)</li>
+        <li>Weiler–Atherton (полигон × произвольный)</li>
+      </ul>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:1em;font-size:.85rem">★ — основные алгоритмы варианта 2</p>
+</section>
+
+<!-- 3. Цель и задачи -->
+<section class="slide">
+  <h3>1. Постановка</h3>
+  <h2>Цель и задачи</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4>Цель работы</h4>
+      <ul>
+        <li>Изучить алгоритмы отсечения отрезков и многоугольников</li>
+        <li>Реализовать 6 алгоритмов на Python</li>
+        <li>Сравнить поведение на одних данных</li>
+        <li>Освоить интерактивную визуализацию</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Задачи</h4>
+      <table>
+        <tr><th>Часть</th><th>Задача</th><th>Алгоритмы</th></tr>
+        <tr><td>1</td><td>Отрезки × окно</td><td>SC, LB★, Mid</td></tr>
+        <tr class="hl"><td>2</td><td>Отрезки × полигон</td><td>Cyrus–Beck★</td></tr>
+        <tr><td>2</td><td>Полигон × полигон</td><td>SH, Weiler–Atherton</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Архитектура -->
+<section class="slide">
+  <h3>2. Структура</h3>
+  <h2>Архитектура программы</h2>
+  <div class="grid3" style="margin-top:1em">
+    <div class="card">
+      <h4 class="accent">main.py</h4>
+      <p style="font-size:.9rem">Pygame-визуализация<br>+ интерактив (клавиши 1–4)</p>
+    </div>
+    <div class="card">
+      <h4 class="win">geometry.py</h4>
+      <p style="font-size:.9rem">Point · Segment · Rect</p>
+    </div>
+    <div class="card">
+      <h4 class="clip">clip_segments.py</h4>
+      <p style="font-size:.9rem">sutherland_cohen<br>liang_barsky</p>
+    </div>
+    <div class="card">
+      <h4 class="src">clip_polygons.py</h4>
+      <p style="font-size:.9rem">clip_segment_by_convex<br>weiler_atherton</p>
+    </div>
+    <div class="card">
+      <h4 class="muted">*.html</h4>
+      <p style="font-size:.9rem">Веб-версия<br>Canvas 2D</p>
+    </div>
+    <div class="card">
+      <h4 class="accent">Управление</h4>
+      <ul style="font-size:.85rem">
+        <li>1 — Sutherland–Cohen</li>
+        <li>2 — Liang–Barsky ★</li>
+        <li>3 — Cyrus–Beck</li>
+        <li>4 — Weiler–Atherton</li>
+        <li>Мышь — перетаскивание</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Формат данных -->
+<section class="slide">
+  <h3>Входные данные</h3>
+  <h2>Формат файла</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="code">6
+-6 0 6 0
+-2 -5 -2 5
+0 0 5 5
+-5 -2 5 2
+-1 4 4 -4
+-3 3 3 3
+-4 -3 3 4
+5
+-1 1
+3 0
+4 3
+1 5
+-2 3</div>
+    <div>
+      <div class="card" style="margin-bottom:1em">
+        <h4>Структура</h4>
+        <ul>
+          <li>n — количество отрезков</li>
+          <li>n строк: x1 y1 x2 y2</li>
+          <li>окно: xmin ymin xmax ymax</li>
+          <li>полигон: ≥3 строк по x y</li>
+        </ul>
+      </div>
+      <div class="code" style="font-size:.78rem">to_screen(p, s, ox, oy) =
+    (ox + p.x*s, oy - p.y*s)
+
+# Y инвертируется: экран ↓, мир ↑</div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. Обзор алгоритмов -->
+<section class="slide">
+  <h3>3. Алгоритмы</h3>
+  <h2>Сравнительная таблица</h2>
+  <table style="margin-top:1em">
+    <tr><th>Алгоритм</th><th>Объект</th><th>Отсекатель</th><th>Сложн.</th><th>Прим.</th></tr>
+    <tr><td>Sutherland–Cohen</td><td>отрезок</td><td>прямоугольник</td><td>O(1)</td><td>быстрый отказ</td></tr>
+    <tr class="hl"><td>Liang–Barsky ★</td><td>отрезок</td><td>прямоугольник</td><td>O(1)</td><td>вариант 2</td></tr>
+    <tr><td>Midpoint</td><td>отрезок</td><td>прямоугольник</td><td>O(log N)</td><td>только +/2</td></tr>
+    <tr class="hl"><td>Cyrus–Beck ★</td><td>отрезок</td><td>выпуклый полигон</td><td>O(n)</td><td>вариант 2</td></tr>
+    <tr><td>Sutherland–Hodgman</td><td>полигон</td><td>выпуклый полигон</td><td>O(nm)</td><td>только выпуклый</td></tr>
+    <tr><td>Weiler–Atherton</td><td>полигон</td><td>любой полигон</td><td>O(n+m)</td><td>вогнутые</td></tr>
+  </table>
+  <p class="win" style="margin-top:1em;font-size:.85rem">★ — основные алгоритмы варианта 2</p>
+</section>
+
+<!-- 7. Sutherland–Cohen -->
+<section class="slide">
+  <h3>Алгоритм 1</h3>
+  <h2>Sutherland–Cohen</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4>4-битный код (T/B/R/L)</h4>
+      <div class="regions">
+        <div>1001</div><div>1000</div><div>1010</div>
+        <div>0001</div><div class="inside">0000</div><div>0100</div>
+        <div>0011</div><div>0010</div><div>0110</div>
+      </div>
+      <p class="muted" style="font-size:.82rem;margin-top:.4em">0000 — внутри окна</p>
+    </div>
+    <div class="card">
+      <h4>Псевдокод</h4>
+      <div class="code" style="font-size:.78rem">while true:
+    if (c1 | c2) == 0: return видим
+    if (c1 & c2) != 0: return невидим
+    выбрать внешний конец
+    отсечь по старшему биту
+    обновить код</div>
+      <p class="win" style="margin-top:.8em;font-size:.85rem">O(1), ≤ 4 итераций</p>
+    </div>
+  </div>
+</section>
+
+<!-- 8. Liang–Barsky -->
+<section class="slide">
+  <h3>Алгоритм 2 · вариант 2</h3>
+  <h2>Liang–Barsky <span class="win">★</span></h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4>Параметризация</h4>
+      <div class="code" style="font-size:.78rem">P(t) = P1 + t·(P2 - P1),  t ∈ [0,1]
+
+p = (-dx, dx, -dy, dy)
+q = (x1-xmin, xmax-x1,
+     y1-ymin, ymax-y1)</div>
+    </div>
+    <div class="card">
+      <h4>Решение</h4>
+      <div class="code" style="font-size:.78rem">t0, t1 = 0, 1
+для каждой границы:
+  if pi==0 и qi<0: невидим
+  t = qi/pi
+  if pi<0: t0 = max(t0,t)
+  else:    t1 = min(t1,t)
+if t0 > t1: невидим</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:1em">
+    <h4>Преимущества</h4>
+    <ul>
+      <li>Один проход по 4 границам — без итераций</li>
+      <li>Естественно обрабатывает параллельные границам отрезки (pi = 0)</li>
+      <li>Прямое обобщение на выпуклый многоугольник (Cyrus–Beck)</li>
+      <li>Параметры t0, t1 сразу дают видимую часть</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 9. Cyrus–Beck -->
+<section class="slide">
+  <h3>Алгоритм 3 · вариант 2</h3>
+  <h2>Cyrus–Beck <span class="win">★</span></h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4>Идея</h4>
+      <ul>
+        <li>Полигон приводим к обходу CCW</li>
+        <li>Для каждого ребра A→B:</li>
+      </ul>
+      <div class="code" style="font-size:.78rem;margin-top:.4em">e  = B - A
+N  = (e.y, -e.x)     # внутренняя нормаль
+w0 = (P1 - A)·N
+w1 = d·N
+
+w1 > 0 → выход (tL = min)
+w1 < 0 → вход  (tE = max)
+|w1| < ε → параллельно; w0 > 0 → невидим
+если tE > tL → пересечения нет</div>
+    </div>
+    <div class="card">
+      <h4>Связь с Liang–Barsky</h4>
+      <p style="font-size:.92rem;line-height:1.6;margin:.4em 0">
+        Прямоугольник — частный случай выпуклого многоугольника с 4 рёбрами.
+        Формулы полностью совпадают.
+      </p>
+      <h4 style="margin-top:1em">Результат</h4>
+      <p class="clip" style="font-size:.92rem;line-height:1.7">
+        P(tE) — точка входа<br>
+        P(tL) — точка выхода<br>
+        [P(tE), P(tL)] — видимая часть
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- 10. Sutherland–Hodgman -->
+<section class="slide">
+  <h3>Алгоритм 4</h3>
+  <h2>Sutherland–Hodgman</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4>Правила вывода</h4>
+      <table>
+        <tr><th>S (пред.)</th><th>E (тек.)</th><th>Вывод</th></tr>
+        <tr><td>внутри</td><td>внутри</td><td>E</td></tr>
+        <tr><td>снаружи</td><td>внутри</td><td>пересечение + E</td></tr>
+        <tr><td>внутри</td><td>снаружи</td><td>пересечение</td></tr>
+        <tr><td>снаружи</td><td>снаружи</td><td>—</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h4>Псевдокод</h4>
+      <div class="code" style="font-size:.75rem">out = subject
+for each edge of clip:
+    inp = out; out = []
+    S = inp[-1]
+    for E in inp:
+        if inside(E):
+            if not inside(S):
+                out.append(intersect(S,E))
+            out.append(E)
+        elif inside(S):
+            out.append(intersect(S,E))
+        S = E
+return out</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:1em;border-color:var(--src)">
+    <h4 class="src">Ограничение</h4>
+    <p style="font-size:.9rem">Корректен только для <b>выпуклого</b> отсекателя.
+       При невыпуклом возможны артефакты: потеря/дублирование вершин.</p>
+  </div>
+</section>
+
+<!-- 11. Weiler–Atherton -->
+<section class="slide">
+  <h3>Алгоритм 5</h3>
+  <h2>Weiler–Atherton</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4>Шаги</h4>
+      <ul>
+        <li>Найти все пересечения рёбер субъекта и отсекателя</li>
+        <li>Отметить каждое пересечение: вход / выход</li>
+        <li>Обход:
+          <ul style="margin-left:.8em;font-size:.85rem;color:var(--muted)">
+            <li>вход → идём по субъекту</li>
+            <li>выход → переключаемся на отсекатель</li>
+            <li>вернуться в вход → замкнутый контур</li>
+          </ul>
+        </li>
+        <li>Повторять для всех входов</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Схема</h4>
+      <div class="imgph">[ weiler-atherton.png ]<br>
+        <span style="font-size:.75rem">Зелёный — subject, жёлтый — clip<br>Красные точки — пересечения</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 12. Результаты -->
+<section class="slide">
+  <h3>4. Результаты</h3>
+  <h2>Сравнение и скриншоты</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <table>
+        <tr><th>Алгоритм</th><th>Вид.</th><th>Скор.</th><th>Прим.</th></tr>
+        <tr><td>Sutherland–Cohen</td><td>6</td><td>быстро</td><td>быстрый отказ</td></tr>
+        <tr class="hl"><td>Liang–Barsky ★</td><td>6</td><td>быстро</td><td>вариант 2</td></tr>
+        <tr><td>Midpoint</td><td>6</td><td>медленно</td><td>рекурсия</td></tr>
+        <tr class="hl"><td>Cyrus–Beck ★</td><td>6</td><td>быстро</td><td>вариант 2</td></tr>
+        <tr><td>Weiler–Atherton</td><td>—</td><td>средне</td><td>вогнутые</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h4>Скриншот main.py</h4>
+      <div class="imgph" style="min-height:140px">[ screenshot-main.png ]</div>
+      <h4 style="margin-top:.8em">Веб-версия</h4>
+      <div class="imgph" style="min-height:140px">[ screenshot-web.png ]</div>
+    </div>
+  </div>
+</section>
+
+<!-- 13. Выводы -->
+<section class="slide">
+  <h3>5. Итоги</h3>
+  <h2>Выводы и перспективы</h2>
+  <div class="grid2" style="margin-top:1em">
+    <div class="card">
+      <h4 class="clip">Выводы</h4>
+      <ul>
+        <li>Реализованы 6 алгоритмов отсечения</li>
+        <li>Параметрический подход (Liang–Barsky / Cyrus–Beck) — оптимален</li>
+        <li>Sutherland–Hodgman корректен только для выпуклых отсекателей</li>
+        <li>Weiler–Atherton необходим для невыпуклых</li>
+        <li>Интерактивная визуализация подтвердила корректность</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4 class="accent">Перспективы</h4>
+      <ul>
+        <li>3D-отсечение (frustum clipping)</li>
+        <li>Антиалиасинг и субпиксельная точность</li>
+        <li>Параллелизация на GPU</li>
+        <li>Произвольные невыпуклые окна</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 14. Финал -->
+<section class="slide title-slide" style="align-items:center;text-align:center">
+  <div class="kicker">Лабораторная работа №5</div>
+  <h1 style="font-size:3.2rem">Спасибо за внимание!</h1>
+  <div class="bar" style="margin:1.2em auto"></div>
+  <div class="cn">Вопросы?</div>
+  <div class="meta">Чжан Аоюй · Группа: 14 · Вариант 2 · 2026</div>
+</section>
+
+</div>
+
+<div class="counter" id="counter">1 / 14</div>
+<div class="hint">← → переключение · F11 полный экран · Ctrl+P PDF</div>
+<div class="nav">
+  <button id="prev" title="Назад">‹</button>
+  <button id="next" title="Вперёд">›</button>
+</div>
+
+<script>
+const slides = [...document.querySelectorAll('.slide')];
+let idx = 0;
+const counter = document.getElementById('counter');
+
+function show(i){
+  idx = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, k) => s.classList.toggle('active', k === idx));
+  counter.textContent = `${idx + 1} / ${slides.length}`;
+  location.hash = `#${idx + 1}`;
+}
+function next(){ show(idx + 1); }
+function prev(){ show(idx - 1); }
+
+document.getElementById('next').onclick = next;
+document.getElementById('prev').onclick = prev;
+
+document.addEventListener('keydown', e => {
+  if(['ArrowRight','PageDown',' '].includes(e.key)){ e.preventDefault(); next(); }
+  if(['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); prev(); }
+  if(e.key === 'Home'){ e.preventDefault(); show(0); }
+  if(e.key === 'End'){ e.preventDefault(); show(slides.length - 1); }
+});
+
+// свайп на тач-устройствах
+let touchX = null;
+document.addEventListener('touchstart', e => touchX = e.touches[0].clientX);
+document.addEventListener('touchend', e => {
+  if(touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if(Math.abs(dx) > 50) dx < 0 ? next() : prev();
+  touchX = null;
+});
+
+// начальный слайд из хэша
+const h = parseInt(location.hash.replace('#',''));
+if(!isNaN(h) && h >= 1) show(h - 1); else show(0);
+</script>
+</body>
+</html>
