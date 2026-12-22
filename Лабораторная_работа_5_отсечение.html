@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Лабораторная работа 5 — Алгоритмы отсечения отрезков и многоугольников</title>
+<style>
+:root{--bg:#0f1720;--panel:#17222e;--ink:#e6edf3;--muted:#93a4b3;--accent:#4ea1ff;
+--win:#ffcf4d;--src:#ff6b6b;--clip:#42d392;--axis:#6a7c8c;--grid:#243244;--line:#2a3a4d;}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,Arial,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
+aside{width:360px;min-width:360px;background:var(--panel);border-right:1px solid var(--line);padding:18px;overflow:auto}
+h1{font-size:17px;margin:0 0 4px}
+h2{font-size:13px;color:var(--accent);margin:18px 0 6px;text-transform:uppercase;letter-spacing:.05em}
+.sub{color:var(--muted);font-size:12px;margin-bottom:8px}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+select,textarea,input{width:100%;background:#0e161f;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px;font-size:13px;font-family:inherit}
+textarea{min-height:150px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.45}
+.row{display:flex;gap:8px}
+.row>div{flex:1}
+button{cursor:pointer;background:var(--accent);color:#04121f;border:0;border-radius:7px;padding:9px 12px;font-size:13px;font-weight:600;width:100%;margin-top:10px}
+button.ghost{background:#243447;color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--muted);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
+main{flex:1;display:flex;flex-direction:column}
+#bar{padding:10px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px}
+#wrap{flex:1;position:relative}
+canvas{display:block;width:100%;height:100%}
+#stats{font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6}
+#stats b{color:var(--clip)}
+.hint{font-size:11px;color:var(--muted);margin-top:6px}
+.err{color:#ff8a8a;font-size:12px;margin-top:8px;min-height:16px}
+</style>
+</head>
+<body>
+<aside>
+<h1>Лабораторная работа 5</h1>
+<div class="sub">Отсечение отрезков и многоугольников</div>
+
+<h2>Часть 1 — Отсечение отрезков окном</h2>
+<label>Алгоритм:</label>
+<select id="alg">
+<option value="cs">Сазерленда–Коэна (явное задание прямой)</option>
+<option value="lb">Лианга–Барски (параметрический)</option>
+<option value="mid">Алгоритм средней точки</option>
+</select>
+
+<h2>Часть 2 — Отсечение многоугольником</h2>
+<label>Режим:</label>
+<select id="mode2">
+<option value="seg_by_convex">Отсечение отрезков выпуклым многоугольником (чётные варианты)</option>
+<option value="poly_by_poly">Отсечение выпуклого многоугольника (нечётные варианты)</option>
+</select>
+
+<div class="row">
+<div><label>Xmin</label><input id="xmin" type="number" step="0.5" value="-4"></div>
+<div><label>Ymin</label><input id="ymin" type="number" step="0.5" value="-3"></div>
+</div>
+<div class="row">
+<div><label>Xmax</label><input id="xmax" type="number" step="0.5" value="3"></div>
+<div><label>Ymax</label><input id="ymax" type="number" step="0.5" value="4"></div>
+</div>
+<div class="hint">Многоугольник-отсекатель берётся из последних строк (см. формат). Окно можно перетаскивать мышью.</div>
+
+<h2>Входные данные</h2>
+<label>Текст (format: n, строки отрезков, затем окно/полигон):</label>
+<textarea id="data"></textarea>
+<div class="row">
+<button id="parse">Обработать</button>
+<button id="load" class="ghost">Пример данных</button>
+</div>
+<div class="err" id="err"></div>
+
+<h2>Обозначения</h2>
+<div class="legend">
+<span><i style="background:var(--win)"></i>окно / отсекатель</span>
+<span><i style="background:var(--src)"></i>исходные отрезки</span>
+<span><i style="background:var(--clip)"></i>видимые части</span>
+<span><i style="background:var(--axis)"></i>оси координат</span>
+</div>
+<div id="stats"></div>
+</aside>
+<main>
+<div id="bar">Координатная система в автомасштабе. Перетаскивайте окно/отсекатель мышью. Двойной клик по пустому месту — сброс вида.</div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+</main>
+<script>
+const EPS=1e-7;
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const COL={win:'#ffcf4d',src:'#ff6b6b',clip:'#42d392',axis:'#6a7c8c',grid:'#243244'};
+let state={segs:[],rect:[-4,-3,3,4],poly:[],mode:'cs'};
+
+function outcode(x,y,r){let c=0;if(y>r[3])c|=1;else if(y<r[1])c|=2;if(x>r[2])c|=4;else if(x<r[0])c|=8;return c;}
+function insideR(x,y,r){return x>=r[0]-EPS&&x<=r[2]+EPS&&y>=r[1]-EPS&&y<=r[3]+EPS;}
+function cohenSutherland(x1,y1,x2,y2,r){
+ let c1=outcode(x1,y1,r),c2=outcode(x2,y2,r);
+ while(true){
+  if(!(c1|c2))return[[x1,y1,x2,y2]];
+  if(c1&c2)return[];
+  let co=c1||c2,x,y;
+  if(co&8){x=r[0];y=y1+(y2-y1)*(r[0]-x1)/(x2-x1);}
+  else if(co&4){x=r[2];y=y1+(y2-y1)*(r[2]-x1)/(x2-x1);}
+  else if(co&2){y=r[1];x=x1+(x2-x1)*(r[1]-y1)/(y2-y1);}
+  else{y=r[3];x=x1+(x2-x1)*(r[3]-y1)/(y2-y1);}
+  if(co===c1){x1=x;y1=y;c1=outcode(x1,y1,r);}else{x2=x;y2=y;c2=outcode(x2,y2,r);}
+ }
+}
+function liangBarsky(x1,y1,x2,y2,r){
+ let dx=x2-x1,dy=y2-y1,t0=0,t1=1;
+ let p=[-dx,dx,-dy,dy],q=[x1-r[0],r[2]-x1,y1-r[1],r[3]-y1];
+ for(let i=0;i<4;i++){
+  if(Math.abs(p[i])<EPS){if(q[i]<0)return[];}
+  else{let t=q[i]/p[i];
+   if(p[i]<0){if(t>t1)return[];if(t>t0)t0=t;}
+   else{if(t<t0)return[];if(t<t1)t1=t;}}
+ }
+ return[[x1+t0*dx,y1+t0*dy,x1+t1*dx,y1+t1*dy]];
+}
+function midpoint(x1,y1,x2,y2,r){
+ let out=[];
+ function m(a,b,c,d){if(out.length&&Math.abs(out[out.length-1][2]-a)<1e-9&&Math.abs(out[out.length-1][3]-b)<1e-9)out[out.length-1][2]=c,out[out.length-1][3]=d;else out.push([a,b,c,d]);}
+ function rec(ax,ay,bx,by,dep){
+  let ain=insideR(ax,ay,r),bin=insideR(bx,by,r);
+  if(ain&&bin){m(ax,ay,bx,by);return;}
+  if(!ain&&!bin&&(outcode(ax,ay,r)&outcode(bx,by,r)))return;
+  if(dep>50)return;
+  let mx=(ax+bx)/2,my=(ay+by)/2;
+  rec(ax,ay,mx,my,dep+1);rec(mx,my,bx,by,dep+1);
+ }
+ rec(x1,y1,x2,y2,0);return out;
+}
+function area2(p){let s=0;for(let i=0;i<p.length;i++){let a=p[i],b=p[(i+1)%p.length];s+=a[0]*b[1]-b[0]*a[1];}return s;}
+function ccw(p){return area2(p)>0? p : p.slice().reverse();}
+function cyrusBeckSeg(x1,y1,x2,y2,poly){
+ poly=ccw(poly);let dx=x2-x1,dy=y2-y1,tE=0,tL=1;
+ for(let i=0;i<poly.length;i++){
+  let ax=poly[i][0],ay=poly[i][1],bx=poly[(i+1)%poly.length][0],by=poly[(i+1)%poly.length][1];
+  let ex=bx-ax,ey=by-ay,Nx=ey,Ny=-ex;
+  let w0=(x1-ax)*Nx+(y1-ay)*Ny,w1=dx*Nx+dy*Ny;
+  if(Math.abs(w1)<EPS){if(w0>0)return[];continue;}
+  let t=-w0/w1;
+  if(w1>0){if(t<tL)tL=t;}else{if(t>tE)tE=t;}
+  if(tL<tE)return[];
+ }
+ return[[x1+tE*dx,y1+tE*dy,x1+tL*dx,y1+tL*dy]];
+}
+function sutherlandHodgman(subject,clip){
+ clip=ccw(clip);let out=subject.slice();
+ for(let i=0;i<clip.length;i++){
+  let ax=clip[i][0],ay=clip[i][1],bx=clip[(i+1)%clip.length][0],by=clip[(i+1)%clip.length][1];
+  let ex=bx-ax,ey=by-ay,Nx=ey,Ny=-ex;
+  let inp=out;out=[];if(!inp.length)return[];
+  let S=inp[inp.length-1];
+  for(let k=0;k<inp.length;k++){let E=inp[k];
+   let ei=(E[0]-ax)*Nx+(E[1]-ay)*Ny<=EPS, si=(S[0]-ax)*Nx+(S[1]-ay)*Ny<=EPS;
+   function inter(A,B){let d=[B[0]-A[0],B[1]-A[1]],den=d[0]*Nx+d[1]*Ny;let t=Math.abs(den)<EPS?0:((ax-A[0])*Nx+(ay-A[1])*Ny)/den;return[A[0]+t*d[0],A[1]+t*d[1]];}
+   if(ei){if(!si)out.push(inter(S,E));out.push(E);}
+   else if(si)out.push(inter(S,E));
+   S=E;
+  }
+ }
+ return out;
+}
+
+// ---- parsing ----
+function parseText(t){
+ let lines=t.split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length);
+ let nums=lines.map(s=>s.split(/[\s,]+/).map(Number));
+ if(nums.length===0)throw'Пустой ввод';
+ let n=Math.round(nums[0][0]);let segs=[],i=1;
+ for(;i<=n&&i<nums.length;i++)if(nums[i].length>=4)segs.push(nums[i].slice(0,4));
+ let rect=[-4,-3,3,4],poly=[];
+ let last=nums[nums.length-1];
+ if(last.length>=4){rect=last.slice(0,4);}
+ // если последняя строка — 2 числа, считаем её частью полигона (полигон собран из строк после окна/отрезков)
+ // полигон = все строки по 2 числа после отрезков, если таких >=3
+ let twoRows=nums.slice(n+1).filter(a=>a.length===2);
+ if(twoRows.length>=3){poly=twoRows;}
+ if(nums.length>=4&&nums[nums.length-2]&&nums[nums.length-2].length===4&&twoRows.length>=3){rect=nums[nums.length-2].slice(0,4);}
+ return{segs,rect,poly};
+}
+
+function run(){
+ let res={visibleSegs:[],visPoly:null};
+ if(state.mode2==='seg_by_convex'||state.poly.length>=3){
+  // отсечение отрезков выпуклым многоугольником
+  let cp=state.poly.length>=3?state.poly:rectToPoly(state.rect);
+  for(let s of state.segs){
+   let c=cyrusBeckSeg(s[0],s[1],s[2],s[3],cp);
+   for(let q of c)res.visibleSegs.push(q);
+  }
+  res.clipShape=cp;
+ }else{
+  let fn=state.mode==='cs'?cohenSutherland:state.mode==='lb'?liangBarsky:midpoint;
+  for(let s of state.segs){
+   let c=fn(s[0],s[1],s[2],s[3],state.rect);
+   for(let q of c)res.visibleSegs.push(q);
+  }
+  res.clipShape=rectToPoly(state.rect);
+ }
+ // если есть subject-полигон (режим poly_by_poly и poly задан как subject) — обрабатываем отдельно ниже
+ return res;
+}
+function rectToPoly(r){return[[r[0],r[1]],[r[2],r[1]],[r[2],r[3]],[r[0],r[3]]];}
+
+// ---- view transform ----
+let view={cx:0,cy:0,scale:40};
+function bounds(){
+ let xs=[],ys=[];
+ state.segs.forEach(s=>{xs.push(s[0],s[2]);ys.push(s[1],s[3]);});
+ state.rect.forEach((v,i)=>{if(i===0||i===2)xs.push(v);else ys.push(v);});
+ (state.poly.length?state.poly:rectToPoly(state.rect)).forEach(p=>{xs.push(p[0]);ys.push(p[1]);});
+ if(!xs.length){xs=[-1,1];ys=[-1,1];}
+ let minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+ let w=(maxx-minx)||2,h=(maxy-miny)||2;return{minx:minx-w*0.15,maxx:maxx+w*0.15,miny:miny-h*0.15,maxy:maxy+h*0.15};
+}
+function fit(){
+ let b=bounds(),W=cv.clientWidth,H=cv.clientHeight;
+ view.scale=Math.min(W/(b.maxx-b.minx),H/(b.maxy-b.miny));
+ view.cx=(b.minx+b.maxx)/2;view.cy=(b.miny+b.maxy)/2;
+}
+function W2S(x,y){return[cv.width/2+(x-view.cx)*view.scale, cv.height/2-(y-view.cy)*view.scale];}
+function S2W(px,py){return[view.cx+(px-cv.width/2)/view.scale, view.cy-(py-cv.height/2)/view.scale];}
+
+function niceStep(){let raw=80/view.scale;let p=Math.pow(10,Math.floor(Math.log10(raw)));for(let m of[1,2,5,10])if(p*m>=raw)return p*m;return p*10;}
+
+function drawGrid(){
+ let b={minx:S2W(0,cv.height)[0],maxx:S2W(cv.width,0)[0],miny:S2W(cv.height,cv.height)[1],maxy:S2W(0,0)[1]};
+ let st=niceStep();ctx.font='11px Segoe UI';
+ ctx.strokeStyle=COL.grid;ctx.fillStyle=COL.axis;ctx.lineWidth=1;
+ let sx=Math.floor(b.minx/st)*st;
+ ctx.textAlign='center';ctx.textBaseline='top';
+ for(let x=sx;x<=b.maxx;x+=st){let[X]=W2S(x,0);ctx.globalAlpha=.5;ctx.beginPath();ctx.moveTo(X,0);ctx.lineTo(X,cv.height);ctx.stroke();ctx.globalAlpha=1;if(Math.abs(x)>EPS)ctx.fillText(fmt(x),X,Math.min(Math.max(W2S(0,0)[1]+3,3),cv.height-14));}
+ let sy=Math.floor(b.miny/st)*st;
+ ctx.textAlign='right';ctx.textBaseline='middle';
+ for(let y=sy;y<=b.maxy;y+=st){let[,Y]=W2S(0,y);ctx.globalAlpha=.5;ctx.beginPath();ctx.moveTo(0,Y);ctx.lineTo(cv.width,Y);ctx.stroke();ctx.globalAlpha=1;if(Math.abs(y)>EPS)ctx.fillText(fmt(y),Math.min(Math.max(W2S(0,0)[0]-5,22),cv.width-3),Y);}
+ // axes
+ ctx.strokeStyle=COL.axis;ctx.lineWidth=1.5;
+ let[ox]=W2S(0,0),[,oy]=W2S(0,0);
+ ctx.beginPath();ctx.moveTo(0,oy);ctx.lineTo(cv.width,oy);ctx.moveTo(ox,0);ctx.lineTo(ox,cv.height);ctx.stroke();
+}
+function fmt(v){return (Math.round(v*1000)/1000).toString();}
+
+function drawShape(pts){ctx.beginPath();pts.forEach((p,i)=>{let[x,y]=W2S(p[0],p[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();}
+function drawSegs(list,color,wd,dash){ctx.strokeStyle=color;ctx.lineWidth=wd;ctx.setLineDash(dash||[]);ctx.beginPath();list.forEach(s=>{let[a,b]=W2S(s[0],s[1]),[c,d]=W2S(s[2],s[3]);ctx.moveTo(a,b);ctx.lineTo(c,d);});ctx.stroke();ctx.setLineDash([]);}
+function lineSegs(list){return list.map(s=>[s[0],s[1],s[2],s[3]]);}
+
+function render(){
+ let dpr=window.devicePixelRatio||1;
+ cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+ cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.clearRect(0,0,cv.width,cv.height);
+ drawGrid();
+ let clipPoly;
+ let res={visibleSegs:[],visPoly:null};
+ if(state.mode2==='poly_by_poly'){
+   // subject = state.segs? нет: для poly режим многоугольник-цель = poly, отсекатель = rect или второй полигон
+   // трактовка: отсечение выпуклого многоугольника (poly) прямоугольным окном (rect)
+   clipPoly=rectToPoly(state.rect);
+   if(state.poly.length>=3){res.visPoly=sutherlandHodgman(state.poly,clipPoly);}
+ }else{
+   // отсечение отрезков выпуклым многоугольником (или окном для части1)
+   clipPoly=state.poly.length>=3?state.poly:rectToPoly(state.rect);
+   let fn=state.mode==='cs'?cohenSutherland:state.mode==='lb'?liangBarsky:midpoint;
+   for(let s of state.segs){
+    let c = state.poly.length>=3?cyrusBeckSeg(s[0],s[1],s[2],s[3],state.poly):fn(s[0],s[1],s[2],s[3],state.rect);
+    for(let q of c)res.visibleSegs.push(q);
+   }
+ }
+ // original
+ drawSegs(state.segs,COL.src,2);
+ // clip shape outline
+ ctx.save();ctx.strokeStyle=COL.win;ctx.lineWidth=2;ctx.fillStyle='rgba(255,207,77,.08)';
+ drawShape(clipPoly);ctx.fill();ctx.stroke();ctx.restore();
+ // visible
+ drawSegs(res.visibleSegs,COL.clip,3.2);
+ if(res.visPoly&&res.visPoly.length>=3){ctx.save();drawShape(res.visPoly);ctx.fillStyle='rgba(66,211,146,.22)';ctx.fill();ctx.strokeStyle=COL.clip;ctx.lineWidth=3;ctx.stroke();ctx.restore();}
+ // legend text for visible
+ let nvis=res.visibleSegs.length, info='Исходных отрезков: '+state.segs.length;
+ let algName={cs:'Сазерленд–Коэн',lb:'Лианг–Барски',mid:'Средняя точка'}[state.mode];
+ if(state.mode2==='poly_by_poly')info+=' | Многоугольник обрезан (Сазерленд–Ходжман), вершин: '+((res.visPoly&&res.visPoly.length)||0);
+ else info+=' | '+algName+' | видимых сегментов: '+nvis;
+ document.getElementById('stats').innerHTML='<b>Результат:</b> '+info;
+}
+
+// ---- interaction: drag window / clip ----
+let drag=null;
+function hitShape(px,py){
+ let[wx,wy]=S2W(px,py);let c = state.poly.length>=3?state.poly:rectToPoly(state.rect);
+ let minx=Math.min(...c.map(p=>p[0])),maxx=Math.max(...c.map(p=>p[0])),miny=Math.min(...c.map(p=>p[1])),maxy=Math.max(...c.map(p=>p[1]));
+ if(wx>=minx&&wx<=maxx&&wy>=miny&&wy<=maxy)return{grab:[wx,wy]};return null;
+}
+cv.addEventListener('mousedown',e=>{let h=hitShape(e.offsetX,e.offsetY);if(h){drag={dx:0,dy:0,ox:h.grab[0],oy:h.grab[1]};cv.style.cursor='grabbing';}});
+window.addEventListener('mousemove',e=>{if(!drag)return;let r=cv.getBoundingClientRect();let[wx,wy]=S2W(e.clientX-r.left,e.clientY-r.top);let ddx=wx-drag.ox,ddy=wy-drag.oy;drag.ox=wx;drag.oy=wy;
+ if(state.poly.length>=3)state.poly=state.poly.map(p=>[p[0]+ddx,p[1]+ddy]);
+ else{state.rect=state.rect.map((v,i)=>i%2===0?v+ddx:v+ddy);}
+ syncRectInputs();render();});
+window.addEventListener('mouseup',()=>{if(drag){drag=null;cv.style.cursor='default';}});
+cv.addEventListener('dblclick',()=>{fit();render();});
+cv.addEventListener('wheel',e=>{e.preventDefault();let[wx,wy]=S2W(e.offsetX,e.offsetY);let f=e.deltaY<0?1.1:1/1.1;view.scale*=f;let[wx2,wy2]=S2W(e.offsetX,e.offsetY);view.cx+=wx-wx2;view.cy+=wy-wy2;render();},{passive:false});
+
+function syncRectInputs(){['xmin','ymin','xmax','ymax'].forEach((id,i)=>document.getElementById(id).value=state.rect[i]);}
+
+// ---- UI bindings ----
+const SAMPLE=`6
+-6 0 6 0
+-2 -5 -2 5
+0 0 5 5
+-5 -2 5 2
+-1 4 4 -4
+-3 3 3 3
+-4 -3 3 4
+5
+-1 1
+3 0
+4 3
+1 5
+-2 3`;
+document.getElementById('data').value=SAMPLE;
+function applyInputs(){state.rect=[+document.getElementById('xmin').value,+document.getElementById('ymin').value,+document.getElementById('xmax').value,+document.getElementById('ymax').value];}
+function doParse(){
+ document.getElementById('err').textContent='';
+ try{let p=parseText(document.getElementById('data').value);state.segs=p.segs;
+   if(p.poly.length>=3)state.poly=p.poly;else state.poly=[];
+   if(p.rect)state.rect=p.rect;
+   syncRectInputs();state.mode=document.getElementById('alg').value;state.mode2=document.getElementById('mode2').value;
+   fit();render();
+   if(!state.segs.length&&state.poly.length<3&&state.mode2==='poly_by_poly')document.getElementById('err').textContent='Не задан многоугольник-цель (последние строки по 2 числа).';
+ }catch(e){document.getElementById('err').textContent='Ошибка разбора: '+e;}
+}
+document.getElementById('parse').onclick=doParse;
+document.getElementById('load').onclick=()=>{document.getElementById('data').value=SAMPLE;doParse();};
+document.getElementById('alg').onchange=()=>{state.mode=document.getElementById('alg').value;render();};
+document.getElementById('mode2').onchange=()=>{state.mode2=document.getElementById('mode2').value;render();};
+['xmin','ymin','xmax','ymax'].forEach(id=>document.getElementById(id).oninput=()=>{applyInputs();render();});
+window.addEventListener('resize',()=>{fit();render();});
+
+doParse();
+</script>
+</body>
+</html>
